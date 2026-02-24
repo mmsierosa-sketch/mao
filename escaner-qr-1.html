@@ -1,0 +1,675 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <meta name="theme-color" content="#06b6d4">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <link rel="manifest" href="manifest.json">
+    <title>Escáner QR - Contabilidad</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jsQR/1.4.0/jsQR.min.js"></script>
+</head>
+<body class="bg-gradient-to-br from-slate-900 via-slate-800 to-slate-900 text-white">
+
+<div class="min-h-screen">
+    <!-- Header -->
+    <div class="bg-gradient-to-r from-cyan-600 to-blue-600 border-b border-cyan-400 shadow-lg">
+        <div class="max-w-7xl mx-auto px-6 py-6">
+            <div class="flex justify-between items-center">
+                <div>
+                    <h1 class="text-3xl font-bold">📱 Escáner QR</h1>
+                    <p class="text-cyan-100 text-sm">Contabilidad automática de códigos</p>
+                </div>
+                <div class="text-right">
+                    <div class="text-2xl font-bold" id="totalEscaneados">0</div>
+                    <div class="text-cyan-100 text-sm">Códigos escaneados</div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Navegación -->
+    <div class="bg-slate-800 border-b border-slate-700 sticky top-0 z-10">
+        <div class="max-w-7xl mx-auto px-6 flex gap-1">
+            <button onclick="mostrarTab('scanner')" id="tab-btn-scanner" class="px-6 py-4 font-semibold border-b-2 border-cyan-400 text-cyan-400 bg-slate-700/50">
+                📷 Scanner
+            </button>
+            <button onclick="mostrarTab('reporte')" id="tab-btn-reporte" class="px-6 py-4 font-semibold text-slate-400 border-b-2 border-transparent">
+                📊 Reporte
+            </button>
+            <button onclick="mostrarTab('historial')" id="tab-btn-historial" class="px-6 py-4 font-semibold text-slate-400 border-b-2 border-transparent">
+                📜 Historial
+            </button>
+        </div>
+    </div>
+
+    <!-- Contenido -->
+    <div class="max-w-7xl mx-auto px-6 py-8">
+
+        <!-- TAB: SCANNER -->
+        <div id="tab-scanner" class="block">
+            <div class="grid md:grid-cols-3 gap-8">
+                <!-- Video Scanner -->
+                <div class="md:col-span-2">
+                    <div class="bg-slate-800 rounded-lg border border-slate-700 p-6 shadow-xl">
+                        <h2 class="text-xl font-bold mb-6">📹 Cámara</h2>
+                        
+                        <!-- Video -->
+                        <div id="camera-container" class="hidden mb-4 rounded-lg overflow-hidden border border-cyan-500/50 bg-black relative">
+                            <video id="video" autoplay playsinline style="width:100%; height:400px;"></video>
+                            <canvas id="canvas" style="display:none;"></canvas>
+                            
+                            <!-- Marco de enfoque -->
+                            <div class="absolute inset-0 border-4 border-cyan-400 pointer-events-none" style="top: 50%; left: 50%; width: 200px; height: 200px; transform: translate(-50%, -50%);"></div>
+                            
+                            <!-- Animación de escaneo -->
+                            <div class="absolute inset-0" id="scan-line" style="display:none;">
+                                <div style="position: absolute; top: 0; left: 50%; width: 200px; height: 2px; background: linear-gradient(90deg, transparent, #22d3ee, transparent); transform: translateX(-50%); animation: scan-move 2s infinite;"></div>
+                            </div>
+                        </div>
+
+                        <div class="space-y-3">
+                            <button onclick="toggleCamara()" id="btn-cam" class="w-full bg-cyan-600 hover:bg-cyan-700 py-3 rounded font-semibold text-lg transition-all">
+                                📷 Activar Cámara
+                            </button>
+
+                            <div class="text-center text-slate-400 text-sm my-2">o ingresa manualmente</div>
+
+                            <input type="text" id="manual-input" placeholder="Ingresa código QR/barras..." class="w-full bg-slate-700 border border-slate-600 rounded px-3 py-2 text-lg" onkeypress="if(event.key==='Enter') agregarManual()">
+                            
+                            <button onclick="agregarManual()" class="w-full bg-green-600 hover:bg-green-700 py-2 rounded font-semibold">
+                                ➕ Agregar Manual
+                            </button>
+
+                            <button onclick="limpiarDatos()" class="w-full bg-red-600 hover:bg-red-700 py-2 rounded font-semibold text-sm">
+                                🗑️ Limpiar Todo
+                            </button>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Último Escaneado -->
+                <div class="bg-slate-800 rounded-lg border border-slate-700 p-6 shadow-xl h-fit sticky top-24">
+                    <h2 class="text-xl font-bold mb-6">✅ Último Código</h2>
+                    
+                    <div id="ultimo-codigo" class="text-center py-8 text-slate-400">
+                        <p class="text-5xl mb-4">🔍</p>
+                        <p>Escanea un código</p>
+                    </div>
+
+                    <div id="ultimos-5" class="mt-6 pt-6 border-t border-slate-600">
+                        <p class="text-sm text-slate-400 mb-3">Últimos 5 códigos:</p>
+                        <div id="lista-ultimos" class="space-y-2">
+                            <p class="text-slate-500 text-xs text-center">-</p>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- TAB: REPORTE -->
+        <div id="tab-reporte" class="hidden">
+            <div class="space-y-6">
+                <!-- Estadísticas -->
+                <div class="grid md:grid-cols-3 gap-6">
+                    <div class="bg-cyan-900/30 border border-cyan-500/50 rounded-lg p-6">
+                        <p class="text-cyan-200 text-sm">TOTAL ESCANEADOS</p>
+                        <p class="text-3xl font-bold text-cyan-400 mt-2" id="stat-total">0</p>
+                    </div>
+                    <div class="bg-blue-900/30 border border-blue-500/50 rounded-lg p-6">
+                        <p class="text-blue-200 text-sm">TIPOS ÚNICOS</p>
+                        <p class="text-3xl font-bold text-blue-400 mt-2" id="stat-tipos">0</p>
+                    </div>
+                    <div class="bg-purple-900/30 border border-purple-500/50 rounded-lg p-6">
+                        <p class="text-purple-200 text-sm">MÁS REPETIDO</p>
+                        <p class="text-3xl font-bold text-purple-400 mt-2" id="stat-maximo">0</p>
+                    </div>
+                </div>
+
+                <!-- Tabla de Contabilidad -->
+                <div class="bg-slate-800 rounded-lg border border-slate-700 p-6 shadow-xl">
+                    <h2 class="text-xl font-bold mb-6">📊 Contabilidad por Tipo</h2>
+                    
+                    <div class="overflow-x-auto">
+                        <table class="w-full">
+                            <thead>
+                                <tr class="border-b border-slate-700">
+                                    <th class="text-left py-3 px-4 text-slate-300"># Tipo</th>
+                                    <th class="text-left py-3 px-4 text-slate-300">Código</th>
+                                    <th class="text-center py-3 px-4 text-slate-300">Cantidad</th>
+                                    <th class="text-center py-3 px-4 text-slate-300">%</th>
+                                    <th class="text-center py-3 px-4 text-slate-300">Acción</th>
+                                </tr>
+                            </thead>
+                            <tbody id="tabla-reportes">
+                                <tr>
+                                    <td class="text-center py-8 text-slate-400" colspan="5">Sin datos aún</td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
+
+                    <!-- Gráfico Simple -->
+                    <div id="grafico-contenedor" class="mt-8 hidden">
+                        <h3 class="text-lg font-bold mb-4">Visualización</h3>
+                        <div id="grafico-barras" class="space-y-3"></div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- TAB: HISTORIAL -->
+        <div id="tab-historial" class="hidden">
+            <div class="bg-slate-800 rounded-lg border border-slate-700 p-6 shadow-xl">
+                <h2 class="text-xl font-bold mb-6">📜 Historial de Escaneos</h2>
+                
+                <div class="mb-4 flex gap-2">
+                    <input type="text" id="filtro-historial" placeholder="Filtrar por código..." class="flex-1 bg-slate-700 border border-slate-600 rounded px-3 py-2">
+                    <button onclick="exportarCSV()" class="bg-green-600 hover:bg-green-700 px-4 py-2 rounded font-semibold">
+                        ⬇️ Descargar CSV
+                    </button>
+                </div>
+
+                <div id="lista-historial" class="space-y-2 max-h-96 overflow-y-auto">
+                    <p class="text-center text-slate-400 py-4">Sin escaneos aún</p>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<style>
+    @keyframes scan-move {
+        0% { top: 0; }
+        50% { top: 100%; }
+        100% { top: 0; }
+    }
+</style>
+
+<script>
+    // ==================== DATOS ====================
+    const datos = {
+        escaneos: [], // Array de todos los escaneos
+        contabilidad: {} // Objeto con conteo por tipo
+    };
+
+    let cameraActiva = false;
+    let streamActual = null;
+    let detectionRunning = false;
+
+    // ==================== STORAGE ====================
+    function guardar() {
+        localStorage.setItem('scanner-qr', JSON.stringify(datos));
+    }
+
+    function cargar() {
+        const guardado = localStorage.getItem('scanner-qr');
+        if (guardado) {
+            Object.assign(datos, JSON.parse(guardado));
+        }
+        actualizar();
+    }
+
+    // ==================== NAVEGACIÓN ====================
+    function mostrarTab(nombre) {
+        document.getElementById('tab-scanner').classList.add('hidden');
+        document.getElementById('tab-reporte').classList.add('hidden');
+        document.getElementById('tab-historial').classList.add('hidden');
+
+        document.getElementById('tab-btn-scanner').classList.remove('border-cyan-400', 'text-cyan-400', 'bg-slate-700/50');
+        document.getElementById('tab-btn-reporte').classList.remove('border-cyan-400', 'text-cyan-400', 'bg-slate-700/50');
+        document.getElementById('tab-btn-historial').classList.remove('border-cyan-400', 'text-cyan-400', 'bg-slate-700/50');
+
+        document.getElementById('tab-' + nombre).classList.remove('hidden');
+        document.getElementById('tab-btn-' + nombre).classList.add('border-cyan-400', 'text-cyan-400', 'bg-slate-700/50');
+
+        if (nombre !== 'scanner' && cameraActiva) {
+            pararCamara();
+        }
+    }
+
+    // ==================== CÁMARA ====================
+    async function toggleCamara() {
+        if (cameraActiva) {
+            pararCamara();
+        } else {
+            iniciarCamara();
+        }
+    }
+
+    async function verificarPermisosCamara() {
+        try {
+            if (!navigator.permissions || !navigator.permissions.query) {
+                console.log('⚠️ Permissions API no disponible, intentando acceso directo...');
+                return null;
+            }
+
+            const result = await navigator.permissions.query({ name: 'camera' });
+            console.log('📹 Estado de permisos:', result.state);
+            return result.state;
+        } catch (error) {
+            console.log('⚠️ No se puede verificar permisos:', error);
+            return null;
+        }
+    }
+
+    async function iniciarCamara() {
+        try {
+            console.log('🎥 Verificando permisos...');
+            
+            // Verificar estado de permisos
+            const estadoPermisos = await verificarPermisosCamara();
+            console.log('📹 Permisos estado:', estadoPermisos);
+
+            console.log('🎥 Solicitando acceso a cámara (intent)...');
+            
+            const constraints = {
+                video: {
+                    facingMode: 'environment',
+                    width: { ideal: 1280 },
+                    height: { ideal: 720 },
+                    // Parámetros adicionales para mejor compatibilidad
+                    aspectRatio: { ideal: 16 / 9 }
+                },
+                audio: false
+            };
+
+            console.log('🎥 Constraints:', constraints);
+
+            // Intentar obtener el stream
+            const stream = await navigator.mediaDevices.getUserMedia(constraints);
+
+            console.log('✅ Stream obtenido exitosamente');
+            console.log('📹 Video tracks:', stream.getVideoTracks().length);
+
+            const video = document.getElementById('video');
+            
+            // Detener stream anterior si existe
+            if (video.srcObject) {
+                video.srcObject.getTracks().forEach(track => track.stop());
+            }
+
+            video.srcObject = stream;
+            streamActual = stream;
+            cameraActiva = true;
+
+            // Esperar a que el video esté listo
+            video.onloadedmetadata = () => {
+                console.log('✅ Video listo:', video.videoWidth + 'x' + video.videoHeight);
+            };
+
+            document.getElementById('camera-container').classList.remove('hidden');
+            document.getElementById('scan-line').style.display = 'block';
+            document.getElementById('btn-cam').textContent = '❌ Detener Cámara';
+            document.getElementById('btn-cam').classList.remove('bg-cyan-600');
+            document.getElementById('btn-cam').classList.add('bg-red-600');
+
+            // Iniciar detección
+            detectionRunning = true;
+            detectarCodigos();
+
+        } catch (error) {
+            console.error('❌ Error completo:', error);
+            console.error('Nombre del error:', error.name);
+            console.error('Mensaje:', error.message);
+            
+            cameraActiva = false;
+            streamActual = null;
+
+            const esAndroid = /Android/i.test(navigator.userAgent);
+            let msg = '❌ Error de Cámara\n\n';
+
+            if (error.name === 'NotAllowedError' || error.message.includes('Permission denied')) {
+                console.log('🔒 Permiso denegado');
+                if (esAndroid) {
+                    msg += '📱 ANDROID:\n' +
+                        '1. AJUSTES\n' +
+                        '2. APLICACIONES\n' +
+                        '3. Busca CHROME\n' +
+                        '4. PERMISOS → CÁMARA → PERMITIR\n' +
+                        '5. Recarga esta página (↻)\n' +
+                        '6. Intenta de nuevo\n\n' +
+                        '💡 Si ya diste permiso:\n' +
+                        '- Cierra completamente Chrome\n' +
+                        '- Abre de nuevo\n' +
+                        '- Vuelve a intentar';
+                } else {
+                    msg += '💻 DESKTOP/CHROME:\n' +
+                        '1. Haz clic en 🔒 (candado) en la barra\n' +
+                        '2. Busca "Cámara"\n' +
+                        '3. Si está en BLOQUEADO:\n' +
+                        '   - Selecciona "Permitir"\n' +
+                        '   - Recarga la página\n' +
+                        '4. Si ya está PERMITIDO:\n' +
+                        '   - Cierra Chrome completamente\n' +
+                        '   - Abre de nuevo\n' +
+                        '   - Intenta otra vez';
+                }
+            } else if (error.name === 'NotFoundError') {
+                console.log('❌ Sin cámara');
+                msg += '❌ No hay cámara disponible\n\n' +
+                    'Tu dispositivo no tiene cámara.\n' +
+                    '💡 Usa ingreso manual';
+            } else if (error.name === 'NotReadableError') {
+                console.log('❌ Cámara en uso');
+                msg += '❌ Cámara en uso\n\n' +
+                    'Otra aplicación está usando la cámara.\n\n' +
+                    '🔧 Intenta:\n' +
+                    '1. Cierra WhatsApp, Telegram, etc.\n' +
+                    '2. Cierra completamente Chrome\n' +
+                    '3. Abre Chrome de nuevo\n' +
+                    '4. Intenta activar cámara';
+            } else if (error.name === 'NotAllowedError') {
+                console.log('🔒 Permiso rechazado');
+                msg += '🔒 Permiso rechazado\n\n' +
+                    'Debes permitir el acceso a la cámara.\n' +
+                    '💡 Intenta recargar la página e intenta de nuevo.';
+            } else if (error.name === 'SecurityError') {
+                console.log('🔐 Error de seguridad');
+                msg += '🔐 Error de seguridad\n\n' +
+                    'Se requiere HTTPS para acceder a cámara.\n' +
+                    '💡 Descarga como APK para mejor compatibilidad.';
+            } else {
+                console.log('❓ Error desconocido:', error.name);
+                msg += error.message || 'Error desconocido';
+            }
+
+            alert(msg);
+        }
+    }
+
+    function pararCamara() {
+        console.log('🛑 Parando cámara...');
+        
+        if (streamActual) {
+            streamActual.getTracks().forEach(track => {
+                console.log('🛑 Deteniendo track:', track.kind);
+                track.stop();
+            });
+            streamActual = null;
+        }
+
+        const video = document.getElementById('video');
+        video.srcObject = null;
+
+        detectionRunning = false;
+        document.getElementById('camera-container').classList.add('hidden');
+        document.getElementById('scan-line').style.display = 'none';
+        document.getElementById('btn-cam').textContent = '📷 Activar Cámara';
+        document.getElementById('btn-cam').classList.remove('bg-red-600');
+        document.getElementById('btn-cam').classList.add('bg-cyan-600');
+        cameraActiva = false;
+        
+        console.log('✅ Cámara detenida correctamente');
+    }
+
+    // ==================== DETECCIÓN DE QR ====================
+    function detectarCodigos() {
+        if (!detectionRunning) return;
+
+        const video = document.getElementById('video');
+        const canvas = document.getElementById('canvas');
+        const ctx = canvas.getContext('2d');
+
+        canvas.width = video.videoWidth;
+        canvas.height = video.videoHeight;
+
+        ctx.drawImage(video, 0, 0);
+
+        const imageData = ctx.getImageData(0, 0, canvas.width, canvas.height);
+        const code = jsQR(imageData.data, canvas.width, canvas.height);
+
+        if (code && code.data) {
+            console.log('✅ Código detectado:', code.data);
+            agregarEscaneo(code.data);
+            pararCamara();
+        }
+
+        requestAnimationFrame(detectarCodigos);
+    }
+
+    // ==================== AGREGAR ESCANEO ====================
+    function agregarEscaneo(codigo) {
+        const ahora = new Date().toLocaleString('es-ES');
+        
+        datos.escaneos.push({
+            codigo: codigo,
+            timestamp: ahora,
+            id: Date.now()
+        });
+
+        // Actualizar contabilidad
+        if (datos.contabilidad[codigo]) {
+            datos.contabilidad[codigo]++;
+        } else {
+            datos.contabilidad[codigo] = 1;
+        }
+
+        guardar();
+        actualizar();
+
+        // Reproducir sonido
+        reproducirBeep();
+    }
+
+    function agregarManual() {
+        const codigo = document.getElementById('manual-input').value.trim();
+        if (!codigo) {
+            alert('Ingresa un código');
+            return;
+        }
+
+        agregarEscaneo(codigo);
+        document.getElementById('manual-input').value = '';
+        document.getElementById('manual-input').focus();
+    }
+
+    function reproducirBeep() {
+        try {
+            const audioContext = new (window.AudioContext || window.webkitAudioContext)();
+            const osc = audioContext.createOscillator();
+            const gain = audioContext.createGain();
+            
+            osc.connect(gain);
+            gain.connect(audioContext.destination);
+            
+            osc.frequency.value = 800;
+            osc.type = 'sine';
+            
+            gain.gain.setValueAtTime(0.3, audioContext.currentTime);
+            gain.gain.exponentialRampToValueAtTime(0.01, audioContext.currentTime + 0.1);
+            
+            osc.start(audioContext.currentTime);
+            osc.stop(audioContext.currentTime + 0.1);
+        } catch (e) {
+            console.log('Audio no disponible');
+        }
+    }
+
+    // ==================== LIMPIAR ====================
+    function limpiarDatos() {
+        if (confirm('⚠️ ¿Limpiar TODOS los datos? No se puede deshacer')) {
+            datos.escaneos = [];
+            datos.contabilidad = {};
+            guardar();
+            actualizar();
+        }
+    }
+
+    // ==================== ACTUALIZAR UI ====================
+    function actualizar() {
+        const total = datos.escaneos.length;
+        const tipos = Object.keys(datos.contabilidad).length;
+        const maximo = tipos > 0 ? Math.max(...Object.values(datos.contabilidad)) : 0;
+
+        // Header
+        document.getElementById('totalEscaneados').textContent = total;
+
+        // Último código
+        if (total > 0) {
+            const ultimo = datos.escaneos[total - 1];
+            const cantidad = datos.contabilidad[ultimo.codigo];
+            document.getElementById('ultimo-codigo').innerHTML = `
+                <p class="text-2xl font-bold text-cyan-400 mb-2">${ultimo.codigo}</p>
+                <p class="text-sm text-slate-400">Encontrado ${cantidad} vez(veces)</p>
+                <p class="text-xs text-slate-500 mt-2">${ultimo.timestamp}</p>
+            `;
+        }
+
+        // Últimos 5
+        const ultimos5 = datos.escaneos.slice(-5).reverse();
+        const html5 = ultimos5.length > 0
+            ? ultimos5.map(e => `<div class="bg-slate-700/50 rounded p-2 text-xs">
+                <span class="text-cyan-400">${e.codigo}</span>
+                <span class="text-slate-500"> (${datos.contabilidad[e.codigo]})</span>
+            </div>`).join('')
+            : '<p class="text-slate-500 text-xs text-center">-</p>';
+        document.getElementById('lista-ultimos').innerHTML = html5;
+
+        // Estadísticas
+        document.getElementById('stat-total').textContent = total;
+        document.getElementById('stat-tipos').textContent = tipos;
+        document.getElementById('stat-maximo').textContent = maximo;
+
+        // Tabla de reportes
+        const codigosOrdenados = Object.entries(datos.contabilidad)
+            .sort((a, b) => b[1] - a[1]);
+        
+        if (codigosOrdenados.length > 0) {
+            document.getElementById('grafico-contenedor').classList.remove('hidden');
+            
+            const tablaHTML = codigosOrdenados.map((entrada, idx) => {
+                const [codigo, cantidad] = entrada;
+                const porcentaje = ((cantidad / total) * 100).toFixed(1);
+                
+                return `
+                    <tr class="border-b border-slate-700 hover:bg-slate-700/30 transition">
+                        <td class="py-3 px-4 text-center font-bold text-cyan-400">${idx + 1}</td>
+                        <td class="py-3 px-4 font-mono text-cyan-300">${codigo}</td>
+                        <td class="py-3 px-4 text-center">
+                            <span class="bg-cyan-600/30 px-3 py-1 rounded text-cyan-400 font-bold">${cantidad}</span>
+                        </td>
+                        <td class="py-3 px-4 text-center text-slate-300">${porcentaje}%</td>
+                        <td class="py-3 px-4 text-center">
+                            <button onclick="eliminarCodigo('${codigo}')" class="text-red-400 hover:text-red-300 text-sm">Eliminar</button>
+                        </td>
+                    </tr>
+                `;
+            }).join('');
+            
+            document.getElementById('tabla-reportes').innerHTML = tablaHTML;
+
+            // Gráfico
+            const graficoHTML = codigosOrdenados.map(([codigo, cantidad]) => {
+                const porcentaje = ((cantidad / total) * 100);
+                return `
+                    <div>
+                        <div class="flex justify-between mb-1">
+                            <span class="text-sm font-mono">${codigo}</span>
+                            <span class="text-sm font-bold text-cyan-400">${cantidad}</span>
+                        </div>
+                        <div class="w-full bg-slate-700 rounded-full h-6 overflow-hidden">
+                            <div class="bg-gradient-to-r from-cyan-500 to-blue-500 h-full" style="width: ${porcentaje}%;"></div>
+                        </div>
+                    </div>
+                `;
+            }).join('');
+            
+            document.getElementById('grafico-barras').innerHTML = graficoHTML;
+        } else {
+            document.getElementById('tabla-reportes').innerHTML = '<tr><td class="text-center py-8 text-slate-400" colspan="5">Sin datos aún</td></tr>';
+            document.getElementById('grafico-contenedor').classList.add('hidden');
+        }
+
+        // Historial
+        const historialHTML = total > 0
+            ? datos.escaneos.slice().reverse().map((e, idx) => `
+                <div class="flex justify-between bg-slate-700/50 rounded p-3 hover:bg-slate-700 transition">
+                    <div>
+                        <p class="font-mono text-cyan-300">${e.codigo}</p>
+                        <p class="text-xs text-slate-400">${e.timestamp}</p>
+                    </div>
+                    <button onclick="eliminarEscaneo(${e.id})" class="text-red-400 hover:text-red-300 text-xs">✕</button>
+                </div>
+            `).join('')
+            : '<p class="text-center text-slate-400 py-4">Sin escaneos aún</p>';
+        
+        document.getElementById('lista-historial').innerHTML = historialHTML;
+    }
+
+    function eliminarCodigo(codigo) {
+        if (confirm(`¿Eliminar todos los escaneos del código: ${codigo}?`)) {
+            datos.escaneos = datos.escaneos.filter(e => e.codigo !== codigo);
+            delete datos.contabilidad[codigo];
+            guardar();
+            actualizar();
+        }
+    }
+
+    function eliminarEscaneo(id) {
+        const idx = datos.escaneos.findIndex(e => e.id === id);
+        if (idx !== -1) {
+            const codigo = datos.escaneos[idx].codigo;
+            datos.escaneos.splice(idx, 1);
+            
+            if (!datos.escaneos.some(e => e.codigo === codigo)) {
+                delete datos.contabilidad[codigo];
+            } else {
+                datos.contabilidad[codigo]--;
+            }
+            
+            guardar();
+            actualizar();
+        }
+    }
+
+    // ==================== EXPORTAR ====================
+    function exportarCSV() {
+        let csv = 'Código,Cantidad,Timestamp,Total\n';
+        
+        datos.escaneos.forEach(e => {
+            csv += `"${e.codigo}",${datos.contabilidad[e.codigo]},"${e.timestamp}",${datos.escaneos.length}\n`;
+        });
+
+        const blob = new Blob([csv], { type: 'text/csv' });
+        const url = window.URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `escaneos-${new Date().toISOString().slice(0, 10)}.csv`;
+        a.click();
+    }
+
+    // ==================== INICIO ====================
+    cargar();
+    console.log('✅ Aplicación iniciada');
+
+    // ==================== DEBUG DE PERMISOS ====================
+    console.log('🔍 INFORMACIÓN DEL NAVEGADOR:');
+    console.log('User Agent:', navigator.userAgent);
+    console.log('mediaDevices disponible:', !!navigator.mediaDevices);
+    console.log('getUserMedia disponible:', !!navigator.mediaDevices?.getUserMedia);
+    console.log('Permissions API disponible:', !!navigator.permissions);
+    
+    // Verificar permisos al cargar
+    if (navigator.permissions && navigator.permissions.query) {
+        navigator.permissions.query({ name: 'camera' }).then(permissionStatus => {
+            console.log('📹 Estado actual de permisos de cámara:', permissionStatus.state);
+            
+            // Escuchar cambios de permisos
+            permissionStatus.addEventListener('change', () => {
+                console.log('⚠️ Estado de permisos cambió a:', permissionStatus.state);
+            });
+        }).catch(err => {
+            console.log('⚠️ No se puede verificar permisos:', err);
+        });
+    }
+
+    // Service Worker
+    if ('serviceWorker' in navigator) {
+        navigator.serviceWorker.register('service-worker.js').catch(() => {});
+    }
+</script>
+
+</body>
+</html>
